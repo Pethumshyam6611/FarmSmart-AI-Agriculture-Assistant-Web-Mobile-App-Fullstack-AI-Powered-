@@ -1,0 +1,370 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FARMER
+  AGRONOMIST
+  MARKET_OFFICER
+  ADMIN
+}
+
+enum CropStatus {
+  PLANNING
+  PLANTED
+  GROWING
+  HARVESTING
+  HARVESTED
+  FAILED
+}
+
+enum DiseaseStatus {
+  DETECTED
+  TREATING
+  RESOLVED
+}
+
+enum SubsidyStatus {
+  ELIGIBLE
+  APPLIED
+  APPROVED
+  REJECTED
+  DISBURSED
+}
+
+enum NotificationType {
+  WEATHER
+  DISEASE
+  MARKET
+  SCHEME
+  CALENDAR
+  SYSTEM
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model User {
+  id                String           @id @default(uuid())
+  email             String           @unique
+  password          String
+  role              UserRole         @default(FARMER)
+  isActive          Boolean          @default(true)
+  isEmailVerified   Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  farmerProfile     FarmerProfile?
+  notifications     Notification[]
+
+  @@index([email])
+}
+
+model FarmerProfile {
+  id                String    @id @default(uuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  fullName          String
+  phoneNumber       String
+  address           String
+  village           String?
+  district          String
+  state             String
+  pincode           String
+  latitude          Float?
+  longitude         Float?
+
+  bankAccountNumber String?
+  bankIFSC          String?
+  bankName          String?
+
+  preferredLanguage String    @default("en")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  fields            Field[]
+  expenses          Expense[]
+  subsidies         Subsidy[]
+
+  @@index([userId])
+}
+
+model Field {
+  id                String         @id @default(uuid())
+  farmerId          String
+  farmer            FarmerProfile  @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+
+  name              String
+  sizeInAcres       Float
+  location          String
+  latitude          Float?
+  longitude         Float?
+  soilType          String?
+  irrigationType    String?
+
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  crops             Crop[]
+
+  @@index([farmerId])
+}
+
+model Crop {
+  id                String         @id @default(uuid())
+  fieldId           String
+  field             Field          @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  cropName          String
+  variety           String?
+  plantingDate      DateTime
+  expectedHarvestDate DateTime?
+  actualHarvestDate DateTime?
+  status            CropStatus     @default(PLANNING)
+
+  seedQuantity      Float?
+  estimatedYield    Float?
+  actualYield       Float?
+
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  diseaseScans      DiseaseScan[]
+  cropCalendars     CropCalendar[]
+  aiInsights        AIInsight[]
+
+  @@index([fieldId])
+  @@index([status])
+}
+
+model DiseaseScan {
+  id                String          @id @default(uuid())
+  cropId            String
+  crop              Crop            @relation(fields: [cropId], references: [id], onDelete: Cascade)
+
+  imageUrl          String
+  diseaseName       String?
+  diseaseDescription String?        @db.Text
+  confidence        Float?
+  severity          AlertSeverity?
+  status            DiseaseStatus   @default(DETECTED)
+
+  symptoms          Json?
+  treatment         Json?
+  prevention        Json?
+  fertilizers       Json?
+  pesticides        Json?
+
+  scanDate          DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([cropId])
+  @@index([scanDate])
+}
+
+model WeatherAlert {
+  id                String          @id @default(uuid())
+
+  location          String
+  latitude          Float
+  longitude         Float
+  district          String?
+  state             String?
+
+  alertType         String          // STORM, HEATWAVE, FLOOD, DROUGHT, FROST
+  severity          AlertSeverity
+  title             String
+  description       String          @db.Text
+
+  startTime         DateTime
+  endTime           DateTime?
+
+  temperature       Float?
+  rainfall          Float?
+  windSpeed         Float?
+  humidity          Float?
+
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+
+  @@index([location])
+  @@index([startTime])
+  @@index([isActive])
+}
+
+model MarketPrice {
+  id                String          @id @default(uuid())
+
+  cropName          String
+  variety           String?
+
+  market            String
+  district          String
+  state             String
+
+  pricePerQuintal   Float
+  priceDate         DateTime
+
+  minPrice          Float?
+  maxPrice          Float?
+  modalPrice        Float?
+
+  arrivals          Float?          // Quantity arrived in market (in quintals)
+
+  createdAt         DateTime        @default(now())
+
+  @@index([cropName])
+  @@index([market])
+  @@index([priceDate])
+}
+
+model MarketPrediction {
+  id                String          @id @default(uuid())
+
+  cropName          String
+  market            String
+  district          String
+  state             String
+
+  currentPrice      Float
+  predictedPrice    Float
+  predictionDate    DateTime
+
+  trend             String          // RISING, FALLING, STABLE
+  confidence        Float
+  riskScore         Float
+
+  recommendation    String          @db.Text
+
+  createdAt         DateTime        @default(now())
+
+  @@index([cropName])
+  @@index([predictionDate])
+}
+
+model Expense {
+  id                String          @id @default(uuid())
+  farmerId          String
+  farmer            FarmerProfile   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+
+  category          String          // SEEDS, FERTILIZER, PESTICIDES, LABOR, IRRIGATION, MACHINERY, TRANSPORT, OTHER
+  description       String
+  amount            Float
+  date              DateTime
+
+  receiptUrl        String?
+  notes             String?         @db.Text
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([farmerId])
+  @@index([date])
+  @@index([category])
+}
+
+model Subsidy {
+  id                String          @id @default(uuid())
+  farmerId          String
+  farmer            FarmerProfile   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+
+  schemeName        String
+  schemeCode        String?
+  description       String          @db.Text
+
+  eligibleAmount    Float?
+  appliedAmount     Float?
+  approvedAmount    Float?
+  disbursedAmount   Float?
+
+  status            SubsidyStatus   @default(ELIGIBLE)
+
+  applicationDate   DateTime?
+  approvalDate      DateTime?
+  disbursementDate  DateTime?
+
+  applicationId     String?
+  remarks           String?         @db.Text
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([farmerId])
+  @@index([status])
+}
+
+model CropCalendar {
+  id                String          @id @default(uuid())
+  cropId            String
+  crop              Crop            @relation(fields: [cropId], references: [id], onDelete: Cascade)
+
+  activityType      String          // PLANTING, FERTILIZING, IRRIGATION, PESTICIDE, WEEDING, HARVESTING
+  activityName      String
+  description       String?         @db.Text
+
+  scheduledDate     DateTime
+  completedDate     DateTime?
+  isCompleted       Boolean         @default(false)
+
+  reminderSent      Boolean         @default(false)
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([cropId])
+  @@index([scheduledDate])
+  @@index([isCompleted])
+}
+
+model Notification {
+  id                String             @id @default(uuid())
+  userId            String
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type              NotificationType
+  title             String
+  message           String             @db.Text
+
+  data              Json?
+
+  isRead            Boolean            @default(false)
+  isSent            Boolean            @default(false)
+
+  createdAt         DateTime           @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model AIInsight {
+  id                String          @id @default(uuid())
+  cropId            String?
+  crop              Crop?           @relation(fields: [cropId], references: [id], onDelete: Cascade)
+
+  insightType       String          // FERTILIZER, IRRIGATION, DISEASE_PREVENTION, HARVEST_TIMING, MARKET_TIMING
+  title             String
+  content           String          @db.Text
+
+  recommendation    Json?
+  confidence        Float?
+
+  createdAt         DateTime        @default(now())
+
+  @@index([cropId])
+  @@index([insightType])
+  @@index([createdAt])
+}
